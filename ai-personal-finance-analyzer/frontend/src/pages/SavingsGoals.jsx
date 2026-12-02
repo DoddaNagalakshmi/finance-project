@@ -1,0 +1,15 @@
+import React, { useEffect,useState } from 'react'
+import { Plus, Trash2 } from 'lucide-react'
+import { api } from '../services/api'
+const money=n=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(n||0)
+export default function SavingsGoals(){
+ const [items,setItems]=useState([]),[open,setOpen]=useState(false),[form,setForm]=useState({goal_name:'',target_amount:'',current_amount:'0',target_date:'',description:''})
+ const load=()=>api.get('/api/savings').then(d=>setItems(d.goals||[])).catch(()=>{})
+ useEffect(() => { load() }, [])
+ const submit=async e=>{e.preventDefault();try{await api.post('/api/savings',form);setOpen(false);load()}catch(err){alert(err.message)}}
+ const remove=async id=>{if(confirm('Delete this savings goal?')){await api.delete(`/api/savings/${id}`);load()}}
+ return <div className="page"><div className="page-heading"><div><p className="eyebrow">FUTURE PLANS</p><h1>Savings Goals</h1></div><button className="primary-button compact" onClick={()=>setOpen(true)}><Plus size={16}/> New goal</button></div>
+ <div className="goal-grid">{items.length?items.map(g=>{const pct=Math.min(100,(g.current_amount/g.target_amount)*100);return <section className="goal-card" key={g.id}><div className="goal-card-top"><span>Goal</span><button onClick={()=>remove(g.id)}><Trash2 size={16}/></button></div><h3>{g.goal_name}</h3><p>{g.description||'Personal savings goal'}</p><div className="goal-amount"><strong>{money(g.current_amount)}</strong><small>of {money(g.target_amount)}</small></div><div className="progress-track"><div style={{width:`${pct}%`,background:'#22b8a7'}}/></div><div className="goal-meta"><span>{pct.toFixed(0)}% complete</span><span>Due {g.target_date}</span></div></section>}):<section className="card empty-feature"><h2>No savings goals yet</h2><p>Create a goal to start tracking progress.</p></section>}</div>
+ {open&&<div className="modal-backdrop"><form className="modal" onSubmit={submit}><div className="modal-heading"><h2>Create savings goal</h2><button type="button" onClick={()=>setOpen(false)}>×</button></div><div className="form-grid"><label className="span-2">Goal name<input required value={form.goal_name} onChange={e=>setForm({...form,goal_name:e.target.value})}/></label><label>Target amount (₹)<input required type="number" min="1" value={form.target_amount} onChange={e=>setForm({...form,target_amount:e.target.value})}/></label><label>Saved amount (₹)<input type="number" min="0" value={form.current_amount} onChange={e=>setForm({...form,current_amount:e.target.value})}/></label><label>Target date<input required type="date" value={form.target_date} onChange={e=>setForm({...form,target_date:e.target.value})}/></label><label>Description<input value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/></label></div><div className="modal-actions"><button type="button" className="secondary-button" onClick={()=>setOpen(false)}>Cancel</button><button className="primary-button compact">Create goal</button></div></form></div>}
+ </div>
+}

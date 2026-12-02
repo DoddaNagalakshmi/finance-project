@@ -1,0 +1,32 @@
+description,category
+weekly grocery store groceries,Groceries
+supermarket food purchase,Groceries
+farmers market produce,Groceries
+monthly apartment rent,Housing
+home mortgage payment,Housing
+electricity utility bill,Utilities
+water service bill,Utilities
+home internet subscription,Utilities
+mobile phone bill,Utilities
+uber ride to work,Transport
+gas station fuel,Transport
+public transit pass,Transport
+restaurant dinner,Dining
+coffee shop latte,Dining
+takeout pizza,Dining
+monthly salary deposit,Income
+payroll paycheck,Income
+freelance consulting payment,Income
+pharmacy prescription,Health
+doctor appointment,Health
+health clinic visit,Health
+netflix monthly subscription,Entertainment
+spotify music plan,Entertainment
+movie cinema tickets,Entertainment
+online amazon order,Shopping
+clothing store purchase,Shopping
+bookstore purchase,Shopping
+car insurance premium,Insurance
+home insurance policy,Insurance
+university tuition payment,Education
+school supplies,Education
