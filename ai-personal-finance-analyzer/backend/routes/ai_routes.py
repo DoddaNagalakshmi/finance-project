@@ -8,6 +8,8 @@ from routes.common import current_user
 from utils.validation import required_text
 from ai.analytics import monthly_prediction
 from routes.chatbot import chat as chatbot_chat
+from utils.activity import log_activity
+from database import db
 
 bp = Blueprint("ai", __name__, url_prefix="/api/ai")
 
@@ -21,6 +23,9 @@ def categorize_description():
     except ValueError as exc:
         return jsonify(error=str(exc)), 400
     category, confidence = categorize(description)
+    user = current_user()
+    log_activity("ai_analysis_request", user.id, {"feature": "categorize"})
+    db.session.commit()
     return jsonify(category=category, confidence=round(confidence, 3))
 
 
@@ -28,7 +33,10 @@ def categorize_description():
 @bp.get("/analysis")
 @jwt_required()
 def insights():
-    items = Transaction.query.filter_by(user_id=current_user().id).all()
+    user = current_user()
+    items = Transaction.query.filter_by(user_id=user.id).all()
+    log_activity("ai_analysis_request", user.id, {"feature": "insights"})
+    db.session.commit()
     analysis = transaction_insights(items)
     anomalies = detect_anomalies(items)
     categories = analysis["category_spending"]
@@ -56,7 +64,10 @@ def anomalies():
 @bp.get("/predictions")
 @jwt_required()
 def predictions():
-    items = Transaction.query.filter_by(user_id=current_user().id).all()
+    user = current_user()
+    items = Transaction.query.filter_by(user_id=user.id).all()
+    log_activity("ai_analysis_request", user.id, {"feature": "predictions"})
+    db.session.commit()
     prediction = monthly_prediction(items)
     if prediction["insufficient_data"]:
         return jsonify(sufficient=False, message=prediction["message"],
@@ -73,4 +84,7 @@ def predictions():
 @bp.post("/chat")
 @jwt_required()
 def ai_chat():
+    user = current_user()
+    log_activity("ai_analysis_request", user.id, {"feature": "chat"})
+    db.session.commit()
     return chatbot_chat()

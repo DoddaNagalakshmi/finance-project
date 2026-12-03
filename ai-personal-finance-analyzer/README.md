@@ -101,6 +101,83 @@ Expense categorization starts with a rule baseline and then trains a TF-IDF/Logi
 
 The chatbot uses local intent handling for user-specific totals and an optional OpenAI backend call for general questions. Personal records are never included in the OpenAI request. It must not be considered a certified financial advisor.
 
+## Admin panel
+
+Open `http://localhost:5173/admin/login`. Create the initial administrator securely with environment variables:
+
+```powershell
+cd backend
+$env:INITIAL_ADMIN_EMAIL="admin@example.com"
+$env:INITIAL_ADMIN_NAME="System Administrator"
+$env:INITIAL_ADMIN_PASSWORD="use-a-long-random-password"
+.venv\Scripts\python.exe migrate_db.py
+.venv\Scripts\python.exe create_admin.py
+Remove-Item Env:INITIAL_ADMIN_PASSWORD
+```
+
+The password and secret values must not be committed. Administrator API routes under `/api/admin/*` require a valid JWT and the `admin` database role. Separate public and private analytics events are stored in the `activity_event` table; events contain only event metadata, never passwords or private transaction descriptions.
+
+The admin panel includes overview, user management, website analytics, user activity, transaction and AI usage statistics, system health, and settings/audit controls.
+
+## Database migration
+
+Run the migration before starting the application after upgrading:
+
+```powershell
+cd backend
+.venv\Scripts\python.exe migrate_db.py
+```
+
+For PostgreSQL, set `DATABASE_URL=postgresql://USER:PASSWORD@HOST:5432/DATABASE` and configure SSL according to your provider. The migration script creates the new tables and adds missing existing-user columns. Review the database backup before migration.
+
+## Backup and recovery
+
+- SQLite: copy `backend/instance/finance.db` while the application is stopped, and retain dated copies off-host.
+- PostgreSQL: use `pg_dump` for logical backups and restore with `pg_restore` or `psql`.
+- Test restores periodically into a separate environment.
+
+Example PostgreSQL backup:
+
+```powershell
+pg_dump "$env:DATABASE_URL" --format=custom --file=finance-backup.dump
+pg_restore --clean --if-exists --dbname="$env:DATABASE_URL" finance-backup.dump
+```
+
+## Production deployment
+
+Set all secrets through the hosting environment, not source files:
+
+```text
+SECRET_KEY=<long-random-secret>
+JWT_SECRET_KEY=<different-long-random-secret>
+JWT_ACCESS_TOKEN_EXPIRES_SECONDS=28800
+DATABASE_URL=<postgresql-connection-string>
+CORS_ORIGINS=https://your-frontend.example
+OPENAI_API_KEY=<new-provider-secret>
+INITIAL_ADMIN_EMAIL=<administrator-email>
+INITIAL_ADMIN_PASSWORD=<long-random-password>
+VITE_API_URL=https://api.your-domain.example
+```
+
+Run migrations and the initial administrator setup once, then build and serve the frontend:
+
+```powershell
+cd backend
+.venv\Scripts\python.exe migrate_db.py
+.venv\Scripts\python.exe create_admin.py
+
+cd ..\frontend
+npm run build
+npm run preview -- --host 0.0.0.0
+```
+
+Use a production WSGI server such as Waitress or Gunicorn behind HTTPS. The existing Flask application is production-compatible after external PostgreSQL, CORS, secret, proxy, rate-limit, TLS, and backup configuration is applied. Gunicorn is commonly used on Linux:
+
+```bash
+pip install gunicorn
+gunicorn --bind 0.0.0.0:8000 --workers 4 app:app
+```
+
 ## Tests
 
 ```powershell

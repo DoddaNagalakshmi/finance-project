@@ -2,6 +2,8 @@ from dotenv import load_dotenv
 from flask import Flask, jsonify
 from flask_cors import CORS
 from flask_jwt_extended import JWTManager
+from flask_limiter import Limiter
+from flask_limiter.util import get_remote_address
 
 load_dotenv()
 
@@ -16,7 +18,10 @@ def create_app(test_config=None):
         app.config.update(test_config)
     db.init_app(app)
     JWTManager(app)
-    CORS(app, resources={r"/api/*": {"origins": app.config["CORS_ORIGINS"]}})
+    origins = app.config["CORS_ORIGINS"]
+    origin_list = [item.strip() for item in origins.split(",")] if isinstance(origins, str) else origins
+    CORS(app, resources={r"/api/*": {"origins": origin_list}})
+    Limiter(app=app, key_func=get_remote_address, default_limits=["240 per minute"])
 
     from routes.auth import bp as auth_bp
     from routes.transactions import bp as transactions_bp
@@ -29,11 +34,35 @@ def create_app(test_config=None):
     from routes.reports import bp as reports_bp
     from routes.notifications import bp as notifications_bp
     from routes.profile import bp as profile_bp
+    from routes.admin import bp as admin_bp
 
     for blueprint in (auth_bp, transactions_bp, dashboard_bp, ai_bp, predictions_bp,
                       chatbot_bp, budgets_bp, savings_bp, reports_bp, notifications_bp,
-                      profile_bp):
+                      profile_bp, admin_bp):
         app.register_blueprint(blueprint)
+
+    @app.post("/api/analytics/visit")
+    def track_visit():
+        from flask import request
+        from database import db
+        from utils.activity import log_activity
+        from routes.common import current_user
+        session_id = request.headers.get("X-Session-ID")
+        user = None
+        authorization = request.headers.get("Authorization", "")
+        if authorization:
+            try:
+                from flask_jwt_extended import verify_jwt_in_request, get_jwt_identity
+                verify_jwt_in_request(optional=True)
+                identity = get_jwt_identity()
+                if identity:
+                    user = db.session.get(__import__("models").User, int(identity))
+            except Exception:
+                user = None
+        log_activity("website_visit", user.id if user else None,
+                     {"anonymous": user is None}, session_id=session_id)
+        db.session.commit()
+        return jsonify(status="tracked")
 
     @app.get("/api/health")
     def health():

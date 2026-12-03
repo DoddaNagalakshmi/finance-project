@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime, timezone
 
 from collections import defaultdict
 from datetime import timedelta
@@ -8,6 +8,8 @@ from flask_jwt_extended import jwt_required
 from ai.analytics import transaction_insights
 from models import Budget, Transaction
 from routes.common import current_user
+from utils.activity import log_activity
+from database import db
 
 bp = Blueprint("dashboard", __name__, url_prefix="/api/dashboard")
 
@@ -17,6 +19,9 @@ bp = Blueprint("dashboard", __name__, url_prefix="/api/dashboard")
 @jwt_required()
 def summary():
     user = current_user()
+    user.last_active_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    log_activity("dashboard_visit", user.id)
+    db.session.commit()
     transactions = Transaction.query.filter_by(user_id=user.id).all()
     result = transaction_insights(transactions)
     result["total_income"] = result["income"]

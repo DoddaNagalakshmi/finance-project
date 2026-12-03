@@ -14,6 +14,10 @@ class User(db.Model):
     name = db.Column(db.String(100), nullable=False)
     email = db.Column(db.String(255), unique=True, nullable=False, index=True)
     password_hash = db.Column(db.String(255), nullable=False)
+    role = db.Column(db.String(20), nullable=False, default="user", index=True)
+    account_status = db.Column(db.String(20), nullable=False, default="active", index=True)
+    last_login_at = db.Column(db.DateTime, nullable=True, index=True)
+    last_active_at = db.Column(db.DateTime, nullable=True, index=True)
     currency = db.Column(db.String(3), nullable=False, default="USD")
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
     transactions = db.relationship("Transaction", backref="user", lazy=True, cascade="all, delete-orphan")
@@ -29,7 +33,35 @@ class User(db.Model):
 
     def to_dict(self):
         return {"id": self.id, "name": self.name, "email": self.email,
-                "currency": self.currency, "created_at": self.created_at.isoformat()}
+                "role": self.role, "account_status": self.account_status,
+                "currency": self.currency, "created_at": self.created_at.isoformat(),
+                "last_login_at": self.last_login_at.isoformat() if self.last_login_at else None,
+                "last_active_at": self.last_active_at.isoformat() if self.last_active_at else None}
+
+
+class ActivityEvent(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=True, index=True)
+    event_type = db.Column(db.String(50), nullable=False, index=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow, index=True)
+    session_id = db.Column(db.String(100), nullable=True, index=True)
+    metadata_json = db.Column(db.Text, nullable=True)
+
+
+class AdminAuditLog(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    admin_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    action = db.Column(db.String(100), nullable=False, index=True)
+    target_type = db.Column(db.String(50), nullable=True)
+    target_id = db.Column(db.Integer, nullable=True)
+    details = db.Column(db.Text, nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow, index=True)
+
+
+class SystemSetting(db.Model):
+    key = db.Column(db.String(100), primary_key=True)
+    value = db.Column(db.Text, nullable=False)
+    updated_at = db.Column(db.DateTime, nullable=False, default=utcnow)
 
 
 class Transaction(db.Model):

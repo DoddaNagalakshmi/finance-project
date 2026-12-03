@@ -16,6 +16,8 @@ import Notifications from './pages/Notifications'
 import Profile from './pages/Profile'
 import Settings from './pages/Settings'
 import Chatbot from './pages/Chatbot'
+import AdminLogin from './pages/AdminLogin'
+import AdminLayout from './components/AdminLayout'
 
 function ProtectedLayout() {
   const { user, loading } = useAuth()
@@ -53,6 +55,8 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
+      <Route path="/admin/login" element={<AdminLogin />} />
+      <Route path="/admin/*" element={<AdminLayout />} />
       <Route path="/*" element={<ProtectedLayout />} />
     </Routes>
   )

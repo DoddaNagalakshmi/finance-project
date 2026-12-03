@@ -20,7 +20,8 @@ def seed():
     with app.app_context():
         user = User.query.filter_by(email=DEMO_EMAIL).first()
         if not user:
-            user = User(name="Demo User", email=DEMO_EMAIL, currency="INR")
+            user = User(name="Demo User", email=DEMO_EMAIL, currency="INR",
+                        role="user", account_status="active")
             user.set_password(DEMO_PASSWORD)
             db.session.add(user)
             db.session.flush()

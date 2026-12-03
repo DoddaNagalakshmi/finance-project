@@ -5,4 +5,7 @@ from models import User
 
 
 def current_user():
-    return db.session.get(User, int(get_jwt_identity()))
+    user = db.session.get(User, int(get_jwt_identity()))
+    if user and user.account_status != "active":
+        return None
+    return user

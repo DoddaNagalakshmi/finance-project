@@ -1,5 +1,7 @@
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
+import csv
+from io import TextIOWrapper
 
 from flask import Blueprint, jsonify, request
 from flask_jwt_extended import jwt_required
@@ -10,6 +12,7 @@ from database import db
 from models import Transaction
 from routes.common import current_user
 from utils.validation import parse_date, positive_amount, required_text
+from utils.activity import log_activity
 
 bp = Blueprint("transactions", __name__, url_prefix="/api/transactions")
 
@@ -96,6 +99,8 @@ def create_transaction():
     try:
         apply_data(item, data)
         db.session.add(item)
+        log_activity("transaction_created", item.user_id,
+                     {"type": item.type, "category": item.category})
         db.session.commit()
         return jsonify(transaction=serialize(item)), 201
     except ValueError as exc:
@@ -137,3 +142,51 @@ def delete_transaction(transaction_id):
     db.session.delete(item)
     db.session.commit()
     return jsonify(message="transaction deleted")
+
+
+@bp.post("/import")
+@jwt_required()
+def import_transactions():
+    uploaded = request.files.get("file")
+    if not uploaded:
+        return jsonify(error="CSV file is required"), 400
+    if not uploaded.filename.lower().endswith(".csv"):
+        return jsonify(error="only CSV files are permitted"), 400
+    uploaded.seek(0, 2)
+    size = uploaded.tell()
+    uploaded.seek(0)
+    if size > 5 * 1024 * 1024:
+        return jsonify(error="CSV file must be 5 MB or smaller"), 400
+    user = current_user()
+    try:
+        stream = TextIOWrapper(uploaded.stream, encoding="utf-8-sig", newline="")
+        reader = csv.DictReader(stream)
+        required = {"amount", "type", "category", "date"}
+        if not reader.fieldnames or not required.issubset({name.strip() for name in reader.fieldnames}):
+            return jsonify(error="CSV requires amount, type, category, and date columns"), 400
+        created = 0
+        for row in reader:
+            amount = positive_amount(row.get("amount"))
+            kind = str(row.get("type", "")).strip().lower()
+            if kind not in ("income", "expense"):
+                raise ValueError("transaction type must be income or expense")
+            category = required_text(row.get("category"), "category", 60)
+            item_date = parse_date(row.get("date"), "date")
+            db.session.add(Transaction(
+                user_id=user.id,
+                amount=amount,
+                type=kind,
+                transaction_type=kind,
+                title=str(row.get("title") or row.get("description") or category)[:100],
+                description=str(row.get("description") or "")[:255],
+                category=category,
+                payment_method=str(row.get("payment_method") or "UPI")[:50],
+                date=item_date,
+            ))
+            created += 1
+        log_activity("expense_upload", user.id, {"source": "csv", "record_count": created})
+        db.session.commit()
+        return jsonify(imported=created), 201
+    except (ValueError, csv.Error):
+        db.session.rollback()
+        return jsonify(error="invalid CSV data"), 400

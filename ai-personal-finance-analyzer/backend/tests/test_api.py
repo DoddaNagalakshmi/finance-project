@@ -148,3 +148,56 @@ def test_general_finance_concept_bypasses_personal_intents(client, auth_headers)
     assert response.status_code == 200
     assert response.get_json()["provider"] == "local"
     assert "OPENAI_API_KEY" in response.get_json()["response"]
+
+
+def test_admin_permissions_and_user_status(client, app):
+    from models import User
+    with app.app_context():
+        admin = User(name="Admin", email="admin@example.com",
+                     role="admin", account_status="active")
+        admin.set_password("long-admin-password")
+        ordinary = User(name="Ordinary", email="ordinary@example.com",
+                        role="user", account_status="active")
+        ordinary.set_password("ordinary-password")
+        from database import db
+        db.session.add_all([admin, ordinary])
+        db.session.commit()
+        admin_id = admin.id
+        ordinary_id = ordinary.id
+
+    ordinary_login = client.post("/api/auth/login", json={
+        "email": "ordinary@example.com",
+        "password": "ordinary-password",
+    })
+    ordinary_token = ordinary_login.get_json()["access_token"]
+
+    denied = client.get("/api/admin/dashboard", headers={
+        "Authorization": "Bearer " + ordinary_token
+    })
+    assert denied.status_code == 403
+
+    admin_login = client.post("/api/admin/auth/login", json={
+        "email": "admin@example.com",
+        "password": "long-admin-password",
+    })
+    assert admin_login.status_code == 200
+    admin_token = admin_login.get_json()["access_token"]
+
+    dashboard = client.get("/api/admin/dashboard", headers={
+        "Authorization": "Bearer " + admin_token
+    })
+    assert dashboard.status_code == 200
+    assert "total_registered_users" in dashboard.get_json()["cards"]
+
+    deactivated = client.patch(
+        f"/api/admin/users/{ordinary_id}/status",
+        headers={"Authorization": "Bearer " + admin_token},
+        json={"account_status": "deactivated"},
+    )
+    assert deactivated.status_code == 200
+
+    blocked = client.post("/api/auth/login", json={
+        "email": "ordinary@example.com",
+        "password": "ordinary-password",
+    })
+    assert blocked.status_code == 403

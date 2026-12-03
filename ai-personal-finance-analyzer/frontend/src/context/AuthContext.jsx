@@ -8,6 +8,18 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
+    let sessionId = localStorage.getItem('finance_session_id')
+    if (!sessionId) {
+      sessionId = crypto.randomUUID ? crypto.randomUUID() : String(Date.now())
+      localStorage.setItem('finance_session_id', sessionId)
+    }
+    fetch((import.meta.env.VITE_API_URL || 'http://localhost:5000') + '/api/analytics/visit', {
+      method: 'POST',
+      headers: {
+        'X-Session-ID': sessionId,
+        ...(localStorage.getItem('finance_token') ? { Authorization: `Bearer ${localStorage.getItem('finance_token')}` } : {}),
+      },
+    }).catch(() => {})
     const handleUnauthorized = () => setUser(null)
     window.addEventListener('finance:unauthorized', handleUnauthorized)
     const token = localStorage.getItem('finance_token')
