@@ -1,3 +1,6 @@
+import pytest
+
+
 def test_auth_and_transaction_ownership(client, auth_headers):
     created = client.post("/api/transactions", headers=auth_headers, json={
         "title": "Coffee",
@@ -201,3 +204,97 @@ def test_admin_permissions_and_user_status(client, app):
         "password": "ordinary-password",
     })
     assert blocked.status_code == 403
+
+
+def test_admin_activity_analytics_use_database_dates(client, app):
+    from database import db
+    from models import User
+
+    with app.app_context():
+        admin = User(name="Analytics Admin", email="analytics-admin@example.com", role="admin")
+        admin.set_password("long-admin-password")
+        db.session.add(admin)
+        db.session.commit()
+
+    response = client.post("/api/admin/auth/login", json={
+        "email": "analytics-admin@example.com",
+        "password": "long-admin-password",
+    })
+    headers = {"Authorization": "Bearer " + response.get_json()["access_token"]}
+    assert client.get("/api/admin/analytics/visitors", headers=headers).status_code == 200
+    assert client.get("/api/admin/analytics/activity", headers=headers).status_code == 200
+    assert client.get("/api/health").get_json() == {
+        "status": "ok",
+        "database": "connected",
+    }
+
+
+def test_postgresql_database_url_normalization():
+    from config import database_url_from_environment, normalize_database_url
+
+    assert normalize_database_url("postgres://user:secret@host/db") == (
+        "postgresql+psycopg://user:secret@host/db"
+    )
+    assert normalize_database_url("postgresql://user:secret@host/db?sslmode=require") == (
+        "postgresql+psycopg://user:secret@host/db?sslmode=require"
+    )
+    with pytest.raises(RuntimeError, match="DATABASE_URL"):
+        database_url_from_environment({"RENDER": "true"})
+
+
+def test_production_requires_secrets_and_explicit_cors(monkeypatch):
+    from app import create_app
+
+    for key in ("SECRET_KEY", "JWT_SECRET_KEY", "CORS_ORIGINS"):
+        monkeypatch.delenv(key, raising=False)
+    with pytest.raises(RuntimeError, match="must be configured"):
+        create_app({"IS_PRODUCTION": True})
+
+    monkeypatch.setenv("SECRET_KEY", "s" * 40)
+    monkeypatch.setenv("JWT_SECRET_KEY", "j" * 40)
+    monkeypatch.setenv("CORS_ORIGINS", "*")
+    with pytest.raises(RuntimeError, match="CORS_ORIGINS"):
+        create_app({
+            "IS_PRODUCTION": True,
+            "SECRET_KEY": "s" * 40,
+            "JWT_SECRET_KEY": "j" * 40,
+            "CORS_ORIGINS": "*",
+        })
+
+
+def test_schema_migration_preserves_existing_sqlite_user():
+    from app import create_app
+    from database import db
+    from migrate_db import migrate
+    from models import User
+    from sqlalchemy import text
+
+    migration_app = create_app({
+        "TESTING": True,
+        "SQLALCHEMY_DATABASE_URI": "sqlite://",
+        "JWT_SECRET_KEY": "migration-test-secret",
+    })
+    with migration_app.app_context():
+        db.session.execute(text(
+            'CREATE TABLE "user" ('
+            "id INTEGER PRIMARY KEY, name VARCHAR(100) NOT NULL, "
+            "email VARCHAR(255) NOT NULL UNIQUE, password_hash VARCHAR(255) NOT NULL, "
+            "currency VARCHAR(3) NOT NULL, created_at DATETIME NOT NULL)"
+        ))
+        db.session.execute(text(
+            'INSERT INTO "user" '
+            "(id, name, email, password_hash, currency, created_at) "
+            "VALUES (7, 'Existing', 'existing@example.com', 'hash', 'USD', "
+            "'2025-01-01 00:00:00')"
+        ))
+        db.session.commit()
+
+    migrate(migration_app)
+
+    with migration_app.app_context():
+        existing = db.session.get(User, 7)
+        assert existing.name == "Existing"
+        assert existing.email == "existing@example.com"
+        assert existing.role == "user"
+        assert existing.account_status == "active"
+        assert existing.last_login_at is None

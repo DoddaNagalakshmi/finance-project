@@ -16,7 +16,6 @@ def create_initial_admin():
         raise RuntimeError("INITIAL_ADMIN_PASSWORD must be at least 12 characters.")
     app = create_app()
     with app.app_context():
-        db.create_all()
         admin = User.query.filter_by(email=email).first()
         if admin:
             admin.role = "admin"

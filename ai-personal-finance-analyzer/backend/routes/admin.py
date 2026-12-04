@@ -229,12 +229,12 @@ def update_user_status(user_id):
 def daily_counts(event_types, days=30):
     cutoff = utcnow().replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=days - 1)
     rows = db.session.query(
-        func.substr(ActivityEvent.created_at, 1, 10).label("day"),
+        func.date(ActivityEvent.created_at).label("day"),
         func.count(ActivityEvent.id)
     ).filter(
         ActivityEvent.event_type.in_(event_types),
         ActivityEvent.created_at >= cutoff,
-    ).group_by(func.substr(ActivityEvent.created_at, 1, 10)).all()
+    ).group_by(func.date(ActivityEvent.created_at)).all()
     counts = {str(row.day): row[1] for row in rows}
     result = []
     for index in range(days):
@@ -285,12 +285,12 @@ def activity_analytics():
         daily_active_users=[
             {"date": row.day, "users": row.users}
             for row in db.session.query(
-                func.substr(ActivityEvent.created_at, 1, 10).label("day"),
+                func.date(ActivityEvent.created_at).label("day"),
                 func.count(func.distinct(ActivityEvent.user_id)).label("users"),
             ).filter(
                 ActivityEvent.created_at >= today - timedelta(days=29),
                 ActivityEvent.user_id.isnot(None),
-            ).group_by(func.substr(ActivityEvent.created_at, 1, 10)).all()
+            ).group_by(func.date(ActivityEvent.created_at)).all()
         ],
         active_users_today=User.query.filter(User.last_active_at >= today).count(),
     )

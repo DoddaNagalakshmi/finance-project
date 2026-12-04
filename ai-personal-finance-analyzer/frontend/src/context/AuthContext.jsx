@@ -13,8 +13,7 @@ export function AuthProvider({ children }) {
       sessionId = crypto.randomUUID ? crypto.randomUUID() : String(Date.now())
       localStorage.setItem('finance_session_id', sessionId)
     }
-    fetch((import.meta.env.VITE_API_URL || 'http://localhost:5000') + '/api/analytics/visit', {
-      method: 'POST',
+    api.post('/api/analytics/visit', {}, {
       headers: {
         'X-Session-ID': sessionId,
         ...(localStorage.getItem('finance_token') ? { Authorization: `Bearer ${localStorage.getItem('finance_token')}` } : {}),

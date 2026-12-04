@@ -1,9 +1,13 @@
+import os
+
 from dotenv import load_dotenv
 from flask import Flask, jsonify
 from flask_cors import CORS
 from flask_jwt_extended import JWTManager
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 
 load_dotenv()
 
@@ -13,9 +17,32 @@ from database import db
 
 def create_app(test_config=None):
     app = Flask(__name__)
+    @app.route("/", methods=["GET"])
+def home():
+    return {
+        "message": "AI Personal Finance Analyzer Backend is Running!",
+        "status": "success"
+    }, 200
     app.config.from_object(Config)
     if test_config:
         app.config.update(test_config)
+    if app.config["IS_PRODUCTION"] and not app.testing:
+        required = ("SECRET_KEY", "JWT_SECRET_KEY", "CORS_ORIGINS")
+        missing = [key for key in required if not os.getenv(key)]
+        if missing:
+            raise RuntimeError(
+                "Production environment variables must be configured: "
+                + ", ".join(missing)
+            )
+        cors_origins = app.config["CORS_ORIGINS"]
+        origin_list = (
+            cors_origins if isinstance(cors_origins, (list, tuple))
+            else cors_origins.split(",")
+        )
+        if "*" in origin_list:
+            raise RuntimeError("CORS_ORIGINS must list the deployed frontend origin in production.")
+        if len(app.config["SECRET_KEY"]) < 32 or len(app.config["JWT_SECRET_KEY"]) < 32:
+            raise RuntimeError("Production SECRET_KEY and JWT_SECRET_KEY must each be at least 32 characters.")
     db.init_app(app)
     JWTManager(app)
     origins = app.config["CORS_ORIGINS"]
@@ -66,10 +93,13 @@ def create_app(test_config=None):
 
     @app.get("/api/health")
     def health():
-        return jsonify(status="ok")
+        try:
+            db.session.execute(text("SELECT 1"))
+        except SQLAlchemyError:
+            app.logger.exception("Database health check failed")
+            return jsonify(status="unhealthy", database="unavailable"), 503
+        return jsonify(status="ok", database="connected")
 
-    with app.app_context():
-        db.create_all()
     return app
 
 

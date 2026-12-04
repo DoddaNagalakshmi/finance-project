@@ -14,8 +14,10 @@ class User(db.Model):
     name = db.Column(db.String(100), nullable=False)
     email = db.Column(db.String(255), unique=True, nullable=False, index=True)
     password_hash = db.Column(db.String(255), nullable=False)
-    role = db.Column(db.String(20), nullable=False, default="user", index=True)
-    account_status = db.Column(db.String(20), nullable=False, default="active", index=True)
+    role = db.Column(db.String(20), nullable=False, default="user", server_default="user", index=True)
+    account_status = db.Column(
+        db.String(20), nullable=False, default="active", server_default="active", index=True
+    )
     last_login_at = db.Column(db.DateTime, nullable=True, index=True)
     last_active_at = db.Column(db.DateTime, nullable=True, index=True)
     currency = db.Column(db.String(3), nullable=False, default="USD")
