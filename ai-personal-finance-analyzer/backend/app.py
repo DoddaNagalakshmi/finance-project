@@ -17,12 +17,14 @@ from database import db
 
 def create_app(test_config=None):
     app = Flask(__name__)
-    @app.route("/", methods=["GET"])
-def home():
-    return {
-        "message": "AI Personal Finance Analyzer Backend is Running!",
-        "status": "success"
-    }, 200
+
+    @app.get("/")
+    def home():
+        return jsonify(
+            message="AI Personal Finance Analyzer Backend is Running!",
+            status="success",
+        )
+
     app.config.from_object(Config)
     if test_config:
         app.config.update(test_config)

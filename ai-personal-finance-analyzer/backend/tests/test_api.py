@@ -1,6 +1,26 @@
 import pytest
 
 
+def test_home_and_analytics_visit_routes(client, auth_headers):
+    home = client.get("/")
+    assert home.status_code == 200
+    assert home.get_json() == {
+        "message": "AI Personal Finance Analyzer Backend is Running!",
+        "status": "success",
+    }
+
+    anonymous_visit = client.post("/api/analytics/visit")
+    assert anonymous_visit.status_code == 200
+    assert anonymous_visit.get_json() == {"status": "tracked"}
+
+    authenticated_visit = client.post(
+        "/api/analytics/visit",
+        headers=auth_headers,
+    )
+    assert authenticated_visit.status_code == 200
+    assert authenticated_visit.get_json() == {"status": "tracked"}
+
+
 def test_auth_and_transaction_ownership(client, auth_headers):
     created = client.post("/api/transactions", headers=auth_headers, json={
         "title": "Coffee",
